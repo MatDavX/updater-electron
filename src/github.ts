@@ -1,3 +1,5 @@
+import { PLATFORM_PATTERNS, pickMacInstaller, type MacArch } from "./platform-files";
+
 export interface GitHubAsset {
   url: string;
   name: string;
@@ -141,17 +143,16 @@ export class GitHubCache {
   }
 
   findPlatformAsset(release: CachedRelease, platform: string): GitHubAsset | null {
-    const patterns: Record<string, RegExp[]> = {
-      win32: [/\.exe$/i, /\.msi$/i, /\.nupkg$/i],
-      darwin: [/\.dmg$/i, /\.zip$/i],
-      linux: [/\.AppImage$/i, /\.deb$/i, /\.rpm$/i, /\.snap$/i],
-    };
-    const platformPatterns = patterns[platform];
+    const platformPatterns = PLATFORM_PATTERNS[platform];
     if (!platformPatterns) return null;
 
     return release.assets.find((asset) =>
       platformPatterns.some((pattern) => pattern.test(asset.name))
     ) ?? null;
+  }
+
+  findMacInstaller(release: CachedRelease, arch: MacArch): GitHubAsset | null {
+    return pickMacInstaller(release.assets, (asset) => asset.name, arch);
   }
 
   async fetchAsset(asset: GitHubAsset, extraHeaders: Record<string, string> = {}): Promise<Response> {
