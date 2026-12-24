@@ -23,6 +23,10 @@ export interface CachedRelease {
   assets: GitHubAsset[];
 }
 
+// 100 é o máximo por página da API do GitHub; 10 páginas cobrem 1000 releases.
+const RELEASES_PER_PAGE = 100;
+const RELEASES_MAX_PAGES = 10;
+
 export class GitHubCache {
   private cache: CachedRelease | null = null;
   private lastFetch = 0;
@@ -185,15 +189,25 @@ export class GitHubCache {
   }
 
   private async refreshAll(): Promise<void> {
-    const url = `https://api.github.com/repos/${this.account}/${this.repo}/releases?per_page=30`;
     const headers = this.buildHeaders();
-    const res = await fetch(url, { headers });
+    // Pagina até o fim: o GitHub devolve os drafts antes dos releases
+    // publicados, e o build deixa um draft órfão por versão. Com uma página
+    // só de 30, os drafts ocuparam a página inteira e o histórico ficou vazio
+    // ("A versão x.y.z não está no histórico", pin de versão sem achar o release).
+    const releases: GitHubRelease[] = [];
+    for (let page = 1; page <= RELEASES_MAX_PAGES; page++) {
+      const url = `https://api.github.com/repos/${this.account}/${this.repo}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}`;
+      const res = await fetch(url, { headers });
 
-    if (!res.ok) {
-      throw new Error(`GitHub API returned ${res.status}: ${await res.text()}`);
+      if (!res.ok) {
+        throw new Error(`GitHub API returned ${res.status}: ${await res.text()}`);
+      }
+
+      const batch: GitHubRelease[] = await res.json();
+      releases.push(...batch);
+      if (batch.length < RELEASES_PER_PAGE) break;
     }
 
-    const releases: GitHubRelease[] = await res.json();
     // `/releases` inclui drafts (requisição autenticada); um draft órfão com o
     // mesmo tag_name de um release publicado passaria na frente em .find() e
     // mascararia os assets reais (ex.: build re-disparado deixou draft sem
