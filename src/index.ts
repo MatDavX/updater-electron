@@ -41,6 +41,9 @@ const refreshRoutes = new Elysia()
     try {
       storage.clearCache();
       await github.refresh();
+      // O build chama /refresh depois de publicar: sem isto o histórico
+      // (allReleasesCache, TTL próprio) só enxerga a versão nova até 15 min depois.
+      github.invalidateAllReleases();
       const release = await github.getLatest();
       sseBroker.broadcast("refresh", { version: release?.version });
       return { status: "refreshed", version: release?.version };
