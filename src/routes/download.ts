@@ -2,6 +2,7 @@ import { Elysia } from "elysia";
 import type { GitHubCache } from "../github";
 import type { Storage } from "../storage";
 import { getActiveVersion } from "../version-control";
+import { macArch } from "../platform-files";
 
 /** Parse de "bytes=a-b" | "bytes=a-" | "bytes=-n". Retorna null se ausente/inválido; {start:-1} se insatisfazível. */
 export function parseRange(header: string | null | undefined, size: number): { start: number; end: number } | null {
@@ -97,7 +98,7 @@ export function downloadRoutes(github: GitHubCache, storage: Storage) {
         return `Failed to download ${filename} from GitHub release: ${message}`;
       }
     })
-    .get("/download/latest/:platform", async ({ params, set }) => {
+    .get("/download/latest/:platform", async ({ params, query, set }) => {
       const { platform } = params;
       const release = await getCurrentRelease(github);
 
@@ -106,15 +107,20 @@ export function downloadRoutes(github: GitHubCache, storage: Storage) {
         return "No release found";
       }
 
-      const file = await storage.findPlatformFile(platform, release.version);
+      const arch = platform === "darwin" ? macArch(query.arch) : null;
+      const file = arch
+        ? await storage.findMacInstaller(release.version, arch)
+        : await storage.findPlatformFile(platform, release.version);
       if (file) {
         return redirectToDownload(file.filename);
       }
 
-      const asset = github.findPlatformAsset(release, platform);
+      const asset = arch
+        ? github.findMacInstaller(release, arch)
+        : github.findPlatformAsset(release, platform);
       if (!asset) {
         set.status = 404;
-        return `No ${platform} binary found for v${release.version}`;
+        return `No ${arch ? `${platform} ${arch}` : platform} binary found for v${release.version}`;
       }
 
       return redirectToDownload(asset.name);

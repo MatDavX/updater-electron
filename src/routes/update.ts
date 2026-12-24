@@ -3,6 +3,7 @@ import { parse, stringify } from "yaml";
 import type { GitHubCache, CachedRelease } from "../github";
 import type { Storage } from "../storage";
 import { getActiveVersion } from "../version-control";
+import { MAC_AUTO_UPDATE } from "../platform-files";
 
 const PLATFORM_MANIFESTS: Record<string, string> = {
   win32: "latest.yml",
@@ -74,7 +75,10 @@ async function handleYaml(
     return "No release found";
   }
 
-  const file = await storage.findPlatformFile(platform, release.version);
+  // Release só com .dmg não pode ser anunciada como atualização do Mac: o app
+  // tentaria instalar e falharia. Sem .zip a resposta é 404.
+  const onlyZip = platform === "darwin" ? MAC_AUTO_UPDATE : undefined;
+  const file = await storage.findPlatformFile(platform, release.version, onlyZip);
   if (file) {
     const blockMapSize = await storage.getBlockmapSize(file.filename);
 
@@ -94,7 +98,8 @@ async function handleYaml(
   }
 
   const manifestName = PLATFORM_MANIFESTS[platform];
-  const manifestAsset = manifestName ? github.findAsset(release, manifestName) : null;
+  const manifestUsable = !onlyZip || release.assets.some((a) => onlyZip.test(a.name));
+  const manifestAsset = manifestName && manifestUsable ? github.findAsset(release, manifestName) : null;
 
   if (!manifestAsset) {
     set.status = 404;

@@ -71,7 +71,7 @@ bun run start
 | Rota | Descrição |
 |------|-----------|
 | `GET /latest.yml` | Metadados de atualização para **Windows** |
-| `GET /latest-mac.yml` | Metadados de atualização para **macOS** |
+| `GET /latest-mac.yml` | Metadados de atualização para **macOS** (só com `.zip`; release só com `.dmg` responde `404`) |
 | `GET /latest-linux.yml` | Metadados de atualização para **Linux** |
 
 Estas rotas retornam YAML no formato que o `electron-updater` espera:
@@ -102,9 +102,14 @@ curl -O http://localhost:3000/download/papaya-pdv-Setup-1.0.0.exe
 
 # Redirecionar para o mais recente por plataforma (win32, darwin, linux)
 curl -L http://localhost:3000/download/latest/win32
-curl -L http://localhost:3000/download/latest/darwin
+curl -L "http://localhost:3000/download/latest/darwin?arch=arm64"   # Apple Silicon (padrão)
+curl -L "http://localhost:3000/download/latest/darwin?arch=x64"     # Intel
 curl -L http://localhost:3000/download/latest/linux
 ```
+
+**macOS:** o `.dmg` é só para download manual. O app ainda não tem assinatura da Apple (Developer ID), e sem ela não há atualização automática no Mac. O nome do arquivo precisa ter a arquitetura (`Papaya-PDV-1.9.8-arm64.dmg`, `Papaya-PDV-1.9.8-x64.dmg`); sem ela, o arquivo é tratado como universal.
+
+`GET /latest-version` devolve versão e link do instalador Windows; com `?platform=darwin&arch=arm64`, os do Mac.
 
 `GET /download/:filename` suporta `Range` (retorna `206 Partial Content`) tanto para arquivos locais quanto via proxy do GitHub.
 

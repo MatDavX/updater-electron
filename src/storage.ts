@@ -1,6 +1,7 @@
 import { readdir, stat, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { PLATFORM_PATTERNS, pickMacInstaller, type MacArch } from "./platform-files";
 
 export interface FileMetadata {
   filename: string;
@@ -9,12 +10,6 @@ export interface FileMetadata {
   sha512: string;
   platform: string | null;
 }
-
-const PLATFORM_PATTERNS: Record<string, RegExp[]> = {
-  win32: [/\.exe$/i, /\.msi$/i, /\.nupkg$/i],
-  darwin: [/\.dmg$/i, /\.zip$/i],
-  linux: [/\.AppImage$/i, /\.deb$/i, /\.rpm$/i, /\.snap$/i],
-};
 
 /**
  * Versão exata: precedida por separador (-, _, espaço) e seguida por
@@ -71,8 +66,9 @@ export class Storage {
     }
   }
 
-  async findPlatformFile(platform: string, version: string): Promise<FileMetadata | null> {
-    const patterns = PLATFORM_PATTERNS[platform];
+  /** `only` restringe a busca a um formato (ex.: só .zip no feed do Mac). */
+  async findPlatformFile(platform: string, version: string, only?: RegExp): Promise<FileMetadata | null> {
+    const patterns = only ? [only] : PLATFORM_PATTERNS[platform];
     if (!patterns) return null;
 
     const versionRe = versionMatcher(version);
@@ -89,6 +85,14 @@ export class Storage {
     } catch {
       return null;
     }
+  }
+
+  /** Instalador de Mac da versão exata para a arquitetura pedida. */
+  async findMacInstaller(version: string, arch: MacArch): Promise<FileMetadata | null> {
+    const versionRe = versionMatcher(version);
+    const names = (await this.listFiles()).filter((f) => versionRe.test(f));
+    const match = pickMacInstaller(names, (f) => f, arch);
+    return match ? this.getFileMetadata(match) : null;
   }
 
   /** Arquivos locais da versão exata, sem `.blockmap`. */
