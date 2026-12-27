@@ -2,7 +2,7 @@ import { Elysia, t } from "elysia";
 import type { StateStore } from "../state-store";
 import type { SSEBroker } from "../sse";
 import { authGuard } from "../middleware/auth";
-import { listFleet, setForced, clearForced, removeTerminal, effectiveMinVersion } from "../fleet";
+import { listFleet, setForced, clearForced, removeTerminal, effectiveMinVersion, isLegacyMac } from "../fleet";
 import { SEMVER } from "../semver";
 
 // Rotas ADMIN (token) de frota: listar terminais e forçar/cancelar update
@@ -42,7 +42,15 @@ export function fleetAdminRoutes(store: StateStore, broker: SSEBroker) {
         // mandar só o forçado deixaria o modal obrigatório do PDV mostrar
         // uma versão menor que a que ele já é de fato obrigado a ter. A
         // resposta HTTP continua ecoando o valor forçado que foi pedido.
-        const eff = effectiveMinVersion(store, terminalId)!;
+        const eff = effectiveMinVersion(store, terminalId);
+        if (eff === null) {
+          // Mac antigo: fica gravado e passa a valer quando instalarem a 1.9.8+.
+          return {
+            status: "ok", terminalId, minVersion,
+            online: broker.isConnected(terminalId),
+            needsManualInstall: isLegacyMac(store.get().fleet[terminalId]),
+          };
+        }
         const delivered = broker.sendTo(terminalId, "emergency", { minVersion: eff, version: eff });
         return { status: "ok", terminalId, minVersion, online: delivered > 0 };
       },
