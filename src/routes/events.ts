@@ -1,7 +1,7 @@
 import { Elysia, t } from "elysia";
 import { sseBroker } from "../sse";
 import type { StateStore } from "../state-store";
-import { touchSeen, hasWithheldRequirement } from "../fleet";
+import { touchSeen, isLegacyMac } from "../fleet";
 
 export function eventRoutes(store: StateStore) {
   return new Elysia().get(
@@ -46,7 +46,7 @@ export function eventRoutes(store: StateStore) {
           unsubscribe = sseBroker.subscribe(send, { terminalId, onReplaced: () => cleanup() });
 
           // Mac antigo travado por uma exigência enviada antes: solta ao reconectar.
-          if (terminalId && hasWithheldRequirement(store, terminalId)) {
+          if (terminalId && isLegacyMac(store.get().fleet[terminalId])) {
             sseBroker.sendTo(terminalId, "emergency-clear", {});
           }
 

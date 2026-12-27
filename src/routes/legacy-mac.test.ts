@@ -98,19 +98,16 @@ describe("Mac anterior à 1.9.8", () => {
     expect(got["mac-old"]).toEqual([CLEAR]);
   });
 
-  it("heartbeat solta o Mac que já está travado, e só quando há exigência retida", async () => {
-    const { store, got, call } = setup();
-    const beat = () => call("/fleet/heartbeat", json(terminal("mac-old", "darwin", "1.9.7")));
-    await beat();
-    expect(got["mac-old"]).toEqual([]);
-    setCompanyForced(store, "c1", "1.9.9");
-    await beat();
-    expect(got["mac-old"]).toEqual([CLEAR]);
+  it("heartbeat solta o Mac travado, mesmo sem exigência gravada (estado perdido no deploy)", async () => {
+    const { got, call } = setup();
+    for (const [id, platform, version] of [["mac-old", "darwin", "1.9.7"], ["mac-new", "darwin", "1.9.8"], ["win-old", "win32", "1.9.7"]]) {
+      await call("/fleet/heartbeat", json(terminal(id, platform, version)));
+    }
+    expect(got).toEqual({ "mac-old": [CLEAR], "mac-new": [], "win-old": [] });
   });
 
   it("reconexão SSE solta o Mac travado", async () => {
     const { store } = setup();
-    setCompanyForced(store, "c1", "1.9.9");
     const app = new Elysia().use(eventRoutes(store));
     const read = async (id: string, version: string) => {
       const res = await app.handle(new Request(`http://localhost/events/updates?terminalId=${id}&version=${version}`));

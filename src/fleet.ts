@@ -225,11 +225,6 @@ export function isLegacyMac(rec: FleetRecord | undefined): boolean {
   return rec?.platform === "darwin" && compareVersions(rec.version, MAC_MANUAL_UPDATE_SINCE) < 0;
 }
 
-/** Mac antigo com exigência gravada que não é enviada; o app pode estar travado por um envio anterior. */
-export function hasWithheldRequirement(store: StateStore, terminalId: string): boolean {
-  return isLegacyMac(store.get().fleet[terminalId]) && requiredMinVersion(store, terminalId) !== null;
-}
-
 /** minVersion que o terminal deve receber: a exigida, ou `null` se for Mac antigo. */
 export function effectiveMinVersion(store: StateStore, terminalId: string | null): string | null {
   if (terminalId && isLegacyMac(store.get().fleet[terminalId])) return null;
