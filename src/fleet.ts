@@ -19,6 +19,9 @@ function own<T>(map: Record<string, T>, key: string): T | undefined {
 }
 export const FLEET_RETENTION_DAYS = 90;
 
+/** Primeira versão do PDV que trata exigência no Mac (botão de baixar o .dmg). */
+const MAC_MANUAL_UPDATE_SINCE = "1.9.8";
+
 export interface HeartbeatInput {
   terminalId: string;
   terminalName: string;
@@ -142,6 +145,8 @@ export type FleetListItem = FleetRecord & {
   forcedMinVersion: string | null;
   companyForcedMinVersion: string | null;
   effectiveMinVersion: string | null;
+  /** Mac antigo: a exigência não chega nele, só instalando o .dmg à mão. */
+  needsManualInstall: boolean;
 };
 
 export function listFleet(
@@ -160,6 +165,7 @@ export function listFleet(
         forcedMinVersion: own(s.forced, r.terminalId)?.minVersion ?? null,
         companyForcedMinVersion: company ? own(s.forcedCompanies, company)?.minVersion ?? null : null,
         effectiveMinVersion: effectiveMinVersion(store, r.terminalId),
+        needsManualInstall: isLegacyMac(r),
       };
     })
     .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
@@ -210,8 +216,28 @@ export function companyKeyOf(rec: FleetRecord | undefined): string | null {
   return rec?.companyId ?? rec?.lastCompanyId ?? null;
 }
 
-/** minVersion efetiva para um terminal = a maior entre global, forçada individual e forçada da empresa. */
+/**
+ * PDV de Mac anterior à 1.9.8: diante de uma exigência ele tenta o auto-update,
+ * que não existe no Mac (só publicamos .dmg, sem latest-mac.yml), e o modal
+ * bloqueia o caixa sem saída. Esses terminais nunca recebem exigência.
+ */
+export function isLegacyMac(rec: FleetRecord | undefined): boolean {
+  return rec?.platform === "darwin" && compareVersions(rec.version, MAC_MANUAL_UPDATE_SINCE) < 0;
+}
+
+/** Mac antigo com exigência gravada que não é enviada; o app pode estar travado por um envio anterior. */
+export function hasWithheldRequirement(store: StateStore, terminalId: string): boolean {
+  return isLegacyMac(store.get().fleet[terminalId]) && requiredMinVersion(store, terminalId) !== null;
+}
+
+/** minVersion que o terminal deve receber: a exigida, ou `null` se for Mac antigo. */
 export function effectiveMinVersion(store: StateStore, terminalId: string | null): string | null {
+  if (terminalId && isLegacyMac(store.get().fleet[terminalId])) return null;
+  return requiredMinVersion(store, terminalId);
+}
+
+/** minVersion exigida de um terminal = a maior entre global, forçada individual e forçada da empresa. */
+function requiredMinVersion(store: StateStore, terminalId: string | null): string | null {
   const s = store.get();
   const company = terminalId ? companyKeyOf(s.fleet[terminalId]) : null;
   const candidates = [

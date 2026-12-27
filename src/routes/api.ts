@@ -6,7 +6,7 @@ import { sseBroker } from "../sse";
 import { getActiveVersion, setActiveVersion } from "../version-control";
 import { getMinVersion, setMinVersion } from "../emergency";
 import { stateStore } from "../state-store";
-import { effectiveMinVersion, hasScopedForce } from "../fleet";
+import { broadcastEmergency, broadcastEmergencyClear } from "../emergency-broadcast";
 import { SEMVER } from "../semver";
 
 const ALLOWED_EXTENSIONS = [
@@ -223,31 +223,12 @@ export function apiRoutes(github: GitHubCache, storage: Storage) {
         return { error: "minVersion must be x.y.z" };
       }
       setMinVersion(minVersion);
-      // Avisa os apps abertos na hora (apps fechados pegam via /min-version.json
-      // no boot). Terminais com update forçado individual têm minVersion
-      // EFETIVA própria (max entre global e forçada) — mandar o valor global
-      // puro pra eles regrediria o que já é exigido deles (ver findings #2/#3).
-      for (const id of sseBroker.connectedTerminalIds().filter((i) => hasScopedForce(stateStore, i))) {
-        const eff = effectiveMinVersion(stateStore, id)!;
-        sseBroker.sendTo(id, "emergency", { minVersion: eff, version: eff });
-      }
-      sseBroker.broadcast("emergency", { minVersion, version: version ?? minVersion }, {
-        exclude: (id) => hasScopedForce(stateStore, id),
-      });
+      broadcastEmergency(stateStore, sseBroker, minVersion, version);
       return { status: "ok", minVersion };
     })
     .delete("/emergency", () => {
       setMinVersion(null);
-      // Avisa apps abertos para fechar o modal — exceto terminais com update
-      // forçado próprio (terminal ou empresa), que continuam obrigados, mas à
-      // exigência deles: o modal pode estar mostrando a global cancelada (que
-      // era maior), então recebem o novo efetivo.
-      for (const id of sseBroker.connectedTerminalIds().filter((i) => hasScopedForce(stateStore, i))) {
-        const eff = effectiveMinVersion(stateStore, id);
-        if (eff) sseBroker.sendTo(id, "emergency", { minVersion: eff, version: eff });
-        else sseBroker.sendTo(id, "emergency-clear", {});
-      }
-      sseBroker.broadcast("emergency-clear", {}, { exclude: (id) => hasScopedForce(stateStore, id) });
+      broadcastEmergencyClear(stateStore, sseBroker);
       return { status: "ok", minVersion: null };
     });
 }

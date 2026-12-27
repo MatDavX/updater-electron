@@ -1,7 +1,7 @@
 import { Elysia, t } from "elysia";
 import { sseBroker } from "../sse";
 import type { StateStore } from "../state-store";
-import { touchSeen } from "../fleet";
+import { touchSeen, hasWithheldRequirement } from "../fleet";
 
 export function eventRoutes(store: StateStore) {
   return new Elysia().get(
@@ -44,6 +44,11 @@ export function eventRoutes(store: StateStore) {
           // nosso cleanup (o stream zumbi não dispara cancel()) e o keepAlive ficaria
           // pingando pra sempre num stream morto.
           unsubscribe = sseBroker.subscribe(send, { terminalId, onReplaced: () => cleanup() });
+
+          // Mac antigo travado por uma exigência enviada antes: solta ao reconectar.
+          if (terminalId && hasWithheldRequirement(store, terminalId)) {
+            sseBroker.sendTo(terminalId, "emergency-clear", {});
+          }
 
           keepAlive = setInterval(() => {
             try {

@@ -52,11 +52,18 @@ export function companyAdminRoutes(store: StateStore, broker: SSEBroker) {
         setCompanyForced(store, companyId, minVersion);
         const ids = terminalsOfCompany(store, companyId);
         let online = 0;
+        let needsManualInstall = 0;
         for (const id of ids) {
-          const eff = effectiveMinVersion(store, id)!;
+          const eff = effectiveMinVersion(store, id);
+          if (eff === null) {
+            // Mac antigo: só atualiza instalando o .dmg à mão.
+            needsManualInstall++;
+            if (broker.isConnected(id)) online++;
+            continue;
+          }
           if (broker.sendTo(id, "emergency", { minVersion: eff, version: eff }) > 0) online++;
         }
-        return { status: "ok", companyId, minVersion, terminals: ids.length, online };
+        return { status: "ok", companyId, minVersion, terminals: ids.length, online, ...(needsManualInstall > 0 && { needsManualInstall }) };
       },
       { params: companyParams, body: t.Object({ minVersion: t.String({ maxLength: 32 }) }) },
     )
